@@ -1,0 +1,141 @@
+import Project from '../models/Project.js'
+import Report from '../models/Report.js'
+import Task from '../models/Task.js'
+import User from '../models/User.js'
+import { handleControllerError } from '../utils/handleControllerError.js'
+
+async function membersAreUsers(memberIds) {
+  if (!Array.isArray(memberIds)) return false
+  const matchingUsers = await User.countDocuments({ _id: { $in: memberIds }, role: 'user' })
+  return matchingUsers === new Set(memberIds.map(String)).size
+}
+
+export async function getProjects(req, res) {
+  try {
+    const filter = req.user.role === 'admin' ? {} : { members: req.user._id }
+    const projects = await Project.find(filter)
+      .populate('members', 'name email role')
+      .populate('createdBy', 'name email')
+      .sort({ createdAt: -1 })
+    return res.status(200).json(projects)
+  } catch (error) {
+    return handleControllerError(res, error)
+  }
+}
+
+export async function getProject(req, res) {
+  try {
+    const project = await Project.findById(req.params.id)
+      .populate('members', 'name email role')
+      .populate('createdBy', 'name email')
+    if (!project) return res.status(404).json({ message: 'Projet introuvable' })
+
+    const isMember = project.members.some((member) => member._id.equals(req.user._id))
+    if (req.user.role !== 'admin' && !isMember) {
+      return res.status(403).json({ message: 'Ce projet ne vous est pas accessible' })
+    }
+
+    return res.status(200).json(project)
+  } catch (error) {
+    return handleControllerError(res, error)
+  }
+}
+
+export async function createProject(req, res) {
+  try {
+    const { title, description, deadline, members = [] } = req.body
+    if (!(await membersAreUsers(members))) {
+      return res.status(400).json({ message: 'La liste des membres contient un utilisateur invalide' })
+    }
+
+    const project = await Project.create({
+      title,
+      description,
+      deadline,
+      members,
+      createdBy: req.user._id,
+    })
+    await project.populate('members', 'name email role')
+    await project.populate('createdBy', 'name email')
+    return res.status(201).json(project)
+  } catch (error) {
+    return handleControllerError(res, error)
+  }
+}
+
+export async function updateProject(req, res) {
+  try {
+    const updates = {}
+    for (const field of ['title', 'description', 'deadline']) {
+      if (req.body[field] !== undefined) updates[field] = req.body[field]
+    }
+
+    if (req.body.members !== undefined) {
+      return res.status(400).json({ message: 'Utilisez les routes de gestion des membres du projet' })
+    }
+
+    const project = await Project.findByIdAndUpdate(req.params.id, updates, {
+      new: true,
+      runValidators: true,
+    })
+      .populate('members', 'name email role')
+      .populate('createdBy', 'name email')
+    if (!project) return res.status(404).json({ message: 'Projet introuvable' })
+    return res.status(200).json(project)
+  } catch (error) {
+    return handleControllerError(res, error)
+  }
+}
+
+export async function deleteProject(req, res) {
+  try {
+    const project = await Project.findByIdAndDelete(req.params.id)
+    if (!project) return res.status(404).json({ message: 'Projet introuvable' })
+
+    await Task.deleteMany({ project: project._id })
+    await Report.deleteMany({ project: project._id })
+    return res.status(200).json({ message: 'Projet et données associées supprimés' })
+  } catch (error) {
+    return handleControllerError(res, error)
+  }
+}
+
+export async function addProjectMember(req, res) {
+  try {
+    const user = await User.findOne({ _id: req.body.userId, role: 'user' })
+    if (!user) return res.status(404).json({ message: 'Membre introuvable' })
+
+    const project = await Project.findByIdAndUpdate(
+      req.params.id,
+      { $addToSet: { members: user._id } },
+      { new: true }
+    )
+      .populate('members', 'name email role')
+      .populate('createdBy', 'name email')
+    if (!project) return res.status(404).json({ message: 'Projet introuvable' })
+    return res.status(200).json(project)
+  } catch (error) {
+    return handleControllerError(res, error)
+  }
+}
+
+export async function removeProjectMember(req, res) {
+  try {
+    const project = await Project.findByIdAndUpdate(
+      req.params.id,
+      { $pull: { members: req.params.userId } },
+      { new: true }
+    )
+      .populate('members', 'name email role')
+      .populate('createdBy', 'name email')
+    if (!project) return res.status(404).json({ message: 'Projet introuvable' })
+
+    await Task.updateMany(
+      { project: project._id, assignedTo: req.params.userId },
+      { $unset: { assignedTo: 1 } }
+    )
+    return res.status(200).json(project)
+  } catch (error) {
+    return handleControllerError(res, error)
+  }
+}

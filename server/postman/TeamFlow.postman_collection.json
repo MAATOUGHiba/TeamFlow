@@ -1,0 +1,224 @@
+{
+  "info": {
+    "name": "TeamFlow - Tests API",
+    "description": "Tests d'authentification, profils, utilisateurs, projets, tâches et rapports. Exécuter dans l'ordre. Renseigner adminEmail et adminPassword dans l'environnement Postman avant les tests admin.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "memberEmail", "value": "" },
+    { "key": "memberPassword", "value": "" },
+    { "key": "memberToken", "value": "" },
+    { "key": "memberId", "value": "" },
+    { "key": "outsiderEmail", "value": "" },
+    { "key": "outsiderToken", "value": "" },
+    { "key": "outsiderId", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "projectId", "value": "" },
+    { "key": "taskId", "value": "" },
+    { "key": "reportId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01 - Health",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/health" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Health 200 et Mongo connecté', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json().database).to.eql('connected');", "});"] } }]
+    },
+    {
+      "name": "02 - Inscription membre (rôle forcé user)",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Membre Postman\",\n  \"email\": \"{{memberEmail}}\",\n  \"password\": \"{{memberPassword}}\",\n  \"role\": \"admin\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/register" },
+      "event": [
+        { "listen": "prerequest", "script": { "exec": ["const suffix = Date.now();", "pm.collectionVariables.set('memberEmail', `member-${suffix}@example.test`);", "pm.collectionVariables.set('memberPassword', `Test-${suffix}-pass`);"] } },
+        { "listen": "test", "script": { "exec": ["pm.test('Inscription 201 et rôle user', function () {", "  pm.response.to.have.status(201);", "  const result = pm.response.json();", "  pm.expect(result.role).to.eql('user');", "  pm.collectionVariables.set('memberToken', result.token);", "  pm.collectionVariables.set('memberId', result.id);", "});"] } }
+      ]
+    },
+    {
+      "name": "02b - Email déjà utilisé",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Membre doublon\",\n  \"email\": \"{{memberEmail}}\",\n  \"password\": \"{{memberPassword}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/register" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Email dupliqué refusé (409)', function () { pm.response.to.have.status(409); });"] } }]
+    },
+    {
+      "name": "03 - Connexion membre",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{memberEmail}}\",\n  \"password\": \"{{memberPassword}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/login" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Connexion 200 et token présent', function () {", "  pm.response.to.have.status(200);", "  pm.collectionVariables.set('memberToken', pm.response.json().token);", "  pm.expect(pm.collectionVariables.get('memberToken')).to.be.ok;", "});"] } }]
+    },
+    {
+      "name": "04 - Mot de passe incorrect",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{memberEmail}}\",\n  \"password\": \"wrong-password\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/login" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Mot de passe invalide refusé (401)', function () { pm.response.to.have.status(401); });"] } }]
+    },
+    {
+      "name": "05 - Profil courant membre",
+      "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{memberToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/auth/me" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Profil courant 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "05a - Profil absent (404 attendu)",
+      "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{memberToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/profile/me" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Profil absent (404)', function () { pm.response.to.have.status(404); });"] } }]
+    },
+    {
+      "name": "05b - Créer/mettre à jour profil",
+      "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{memberToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"bio\": \"Profil Postman\",\n  \"position\": \"Étudiant\",\n  \"phone\": \"12345678\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/profile/me" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Profil créé/modifié 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "05c - Téléphone invalide",
+      "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{memberToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"phone\": \"1234\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/profile/me" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Téléphone invalide (400)', function () { pm.response.to.have.status(400); });"] } }]
+    },
+    {
+      "name": "05d - Lire profil membre",
+      "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{memberToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/profile/me" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Lecture profil 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "06 - Connexion admin",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/login" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Connexion admin 200', function () {", "  pm.response.to.have.status(200);", "  pm.collectionVariables.set('adminToken', pm.response.json().token);", "});"] } }]
+    },
+    {
+      "name": "07 - Liste utilisateurs admin",
+      "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/users" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Liste utilisateurs admin 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "08 - Accès utilisateurs refusé au membre",
+      "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{memberToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/users" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Accès membre refusé (403)', function () { pm.response.to.have.status(403); });"] } }]
+    },
+    {
+      "name": "08b - Lire utilisateur admin (mot de passe masqué)",
+      "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/users/{{memberId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Utilisateur 200 sans password', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json()).not.to.have.property('password');", "});"] } }]
+    },
+    {
+      "name": "08c - Modifier utilisateur admin",
+      "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"name\": \"Membre Postman modifié\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/users/{{memberId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Modification utilisateur admin 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "08a - Inscrire un second membre pour tester les refus",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Visiteur Postman\",\n  \"email\": \"{{outsiderEmail}}\",\n  \"password\": \"{{memberPassword}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/register" },
+      "event": [
+        { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('outsiderEmail', `outsider-${Date.now()}@example.test`);"] } },
+        { "listen": "test", "script": { "exec": ["pm.test('Inscription second membre 201', function () {", "  pm.response.to.have.status(201);", "  pm.collectionVariables.set('outsiderId', pm.response.json().id);", "  pm.collectionVariables.set('outsiderToken', pm.response.json().token);", "});"] } }
+      ]
+    },
+    {
+      "name": "09 - Créer projet admin",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"title\": \"Projet Postman\",\n  \"description\": \"Test API TeamFlow\",\n  \"deadline\": \"2030-01-01\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/projects" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Création projet 201', function () {", "  pm.response.to.have.status(201);", "  pm.collectionVariables.set('projectId', pm.response.json()._id);", "});"] } }]
+    },
+    {
+      "name": "10 - Ajouter membre au projet",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"userId\": \"{{memberId}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/projects/{{projectId}}/members" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Ajout membre 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "11 - Projets visibles par membre",
+      "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{memberToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/projects" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Projet du membre présent', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json().some((project) => project._id === pm.collectionVariables.get('projectId'))).to.eql(true);", "});"] } }]
+    },
+    {
+      "name": "11a - Projet interdit au non-membre",
+      "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{outsiderToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/projects/{{projectId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Projet interdit au non-membre (403)', function () { pm.response.to.have.status(403); });"] } }]
+    },
+    {
+      "name": "11b - Modifier le projet admin",
+      "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"title\": \"Projet Postman modifié\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/projects/{{projectId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Modification projet admin 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "12 - Créer tâche admin assignée au membre",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"title\": \"Tâche Postman\",\n  \"description\": \"Test tâche\",\n  \"project\": \"{{projectId}}\",\n  \"assignedTo\": \"{{memberId}}\",\n  \"dueDate\": \"2030-01-01\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/tasks" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Création tâche 201', function () {", "  pm.response.to.have.status(201);", "  pm.collectionVariables.set('taskId', pm.response.json()._id);", "});"] } }]
+    },
+    {
+      "name": "12a - Refuser assignation hors projet",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"title\": \"Assignation invalide\",\n  \"description\": \"Test refus\",\n  \"project\": \"{{projectId}}\",\n  \"assignedTo\": \"{{outsiderId}}\",\n  \"dueDate\": \"2030-01-01\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/tasks" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Assignation hors projet refusée (400)', function () { pm.response.to.have.status(400); });"] } }]
+    },
+    {
+      "name": "12b - Modifier tâche admin",
+      "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"priority\": \"high\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/tasks/{{taskId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Modification tâche admin 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "13 - Modifier statut de sa tâche",
+      "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{memberToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"status\": \"in_progress\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/tasks/{{taskId}}/status" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Statut tâche mis à jour', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json().status).to.eql('in_progress');", "});"] } }]
+    },
+    {
+      "name": "13a - Refuser modification complète au membre",
+      "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{memberToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"title\": \"Modification interdite\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/tasks/{{taskId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Modification complète membre refusée (403)', function () { pm.response.to.have.status(403); });"] } }]
+    },
+    {
+      "name": "14 - Créer rapport membre",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{memberToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"title\": \"Rapport Postman\",\n  \"content\": \"Avancement du test\",\n  \"project\": \"{{projectId}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/reports" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Création rapport 201', function () {", "  pm.response.to.have.status(201);", "  pm.collectionVariables.set('reportId', pm.response.json()._id);", "});"] } }]
+    },
+    {
+      "name": "14a - Lister rapports du projet",
+      "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{memberToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/reports" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Liste rapports membre 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "14b - Lire rapport du projet",
+      "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{memberToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/reports/{{reportId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Lecture rapport membre 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "14c - Refuser rapport d'un non-membre",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{outsiderToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"title\": \"Rapport refusé\",\n  \"content\": \"Test\",\n  \"project\": \"{{projectId}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/reports" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Rapport hors projet refusé (403)', function () { pm.response.to.have.status(403); });"] } }]
+    },
+    {
+      "name": "14d - Refuser modification rapport par un autre membre",
+      "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{outsiderToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"title\": \"Modification interdite\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/reports/{{reportId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Modification rapport non-auteur refusée (403)', function () { pm.response.to.have.status(403); });"] } }]
+    },
+    {
+      "name": "15 - Modifier son rapport",
+      "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{memberToken}}", "type": "string" }] }, "body": { "mode": "raw", "raw": "{\n  \"title\": \"Rapport modifié Postman\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/reports/{{reportId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Modification rapport auteur 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "16 - Supprimer membre avec rapport (refus attendu)",
+      "request": { "method": "DELETE", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/users/{{memberId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Suppression refusée si rapports (409)', function () { pm.response.to.have.status(409); });"] } }]
+    },
+    {
+      "name": "17 - Retirer membre et désassigner tâche",
+      "request": { "method": "DELETE", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/projects/{{projectId}}/members/{{memberId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Membre retiré 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "18 - Supprimer projet (cascade)",
+      "request": { "method": "DELETE", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/projects/{{projectId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Projet supprimé 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "19 - Vérifier tâche supprimée en cascade",
+      "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/tasks/{{taskId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Tâche supprimée avec projet (404)', function () { pm.response.to.have.status(404); });"] } }]
+    },
+    {
+      "name": "20 - Vérifier rapport supprimé en cascade",
+      "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/reports/{{reportId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Rapport supprimé avec projet (404)', function () { pm.response.to.have.status(404); });"] } }]
+    },
+    {
+      "name": "21 - Supprimer utilisateur après cascade",
+      "request": { "method": "DELETE", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/users/{{memberId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Utilisateur supprimé sans rapports (200)', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "22 - Nettoyer le second membre de test",
+      "request": { "method": "DELETE", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "url": "{{baseUrl}}/api/users/{{outsiderId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Second utilisateur de test supprimé (200)', function () { pm.response.to.have.status(200); });"] } }]
+    }
+  ]
+}
