@@ -7,6 +7,29 @@ async function assignedUserIsMember(projectId, assignedTo) {
   return Boolean(await Project.exists(filter))
 }
 
+async function recordTaskStatusChange(projectId, task, fromStatus, toStatus, actor) {
+  if (fromStatus === toStatus) return
+
+  await Project.updateOne(
+    { _id: projectId },
+    {
+      $push: {
+        history: {
+          $each: [{
+            entityType: 'task',
+            entityId: task._id,
+            entityName: task.title,
+            fromStatus,
+            toStatus,
+            actor,
+          }],
+          $slice: -100,
+        },
+      },
+    }
+  )
+}
+
 export async function getTasks(req, res) {
   try {
     const filter = req.user.role === 'admin' ? {} : { assignedTo: req.user._id }
@@ -64,10 +87,12 @@ export async function updateTask(req, res) {
       return res.status(400).json({ message: 'La personne assignée doit être membre du projet' })
     }
 
+    const previousStatus = task.status
     for (const field of ['title', 'description', 'project', 'assignedTo', 'status', 'priority', 'dueDate']) {
       if (req.body[field] !== undefined) task[field] = req.body[field]
     }
     await task.save()
+    await recordTaskStatusChange(task.project, task, previousStatus, task.status, req.user._id)
     await task.populate('project', 'title deadline')
     await task.populate('assignedTo', 'name email')
     return res.status(200).json(task)
@@ -86,8 +111,10 @@ export async function updateTaskStatus(req, res) {
       return res.status(403).json({ message: 'Vous ne pouvez modifier que vos propres tâches' })
     }
 
+    const previousStatus = task.status
     task.status = req.body.status
     await task.save()
+    await recordTaskStatusChange(task.project, task, previousStatus, task.status, req.user._id)
     return res.status(200).json(task)
   } catch (error) {
     return handleControllerError(res, error)

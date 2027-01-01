@@ -181,6 +181,7 @@ try {
   })
   projectId = createdProject.data._id
   projectIds.push(projectId)
+  check(createdProject.data.status === 'planning', 'Projet avec statut initial')
   check(Boolean(projectId), 'Création projet par admin')
 
   const projectMemberAdded = await request('POST', `/api/projects/${projectId}/members`, {
@@ -204,6 +205,20 @@ try {
     body: { members: [] },
   })
   check(projectUpdate.data.title === 'Projet API modifié' && projectMembersRejected.status === 400, 'Modification projet et gestion séparée des membres')
+
+  const projectStatusUpdate = await request('PATCH', `/api/projects/${projectId}/status`, {
+    token: memberToken,
+    expected: 200,
+    body: { status: 'in_progress' },
+  })
+  const outsiderStatusDenied = await request('PATCH', `/api/projects/${projectId}/status`, {
+    token: outsiderToken,
+    expected: 403,
+    body: { status: 'completed' },
+  })
+  const memberHistoryDenied = await request('GET', '/api/history', { token: memberToken, expected: 403 })
+  const adminHistory = await request('GET', '/api/history', { token: adminToken, expected: 200 })
+  check(projectStatusUpdate.data.status === 'in_progress' && outsiderStatusDenied.status === 403 && memberHistoryDenied.status === 403 && adminHistory.data.some((entry) => entry.entityType === 'project' && entry.fromStatus === 'planning' && entry.toStatus === 'in_progress' && entry.actor?._id === memberId), 'Historique statut projet réservé admin')
 
   const taskCreated = await request('POST', '/api/tasks', {
     token: adminToken,
@@ -242,6 +257,9 @@ try {
     body: { title: 'Interdit' },
   })
   check(taskInvalidAssignee.status === 400 && taskRead.status === 200 && taskList.data.length === 1 && taskUpdate.data.priority === 'high' && statusUpdate.data.status === 'in_progress' && taskAdminDenied.status === 403, 'CRUD tâches, permissions et statut')
+
+  const taskHistory = await request('GET', '/api/history', { token: adminToken, expected: 200 })
+  check(taskHistory.data.some((entry) => entry.entityType === 'task' && entry.entityId === taskId && entry.fromStatus === 'todo' && entry.toStatus === 'in_progress' && entry.actor?._id === memberId), 'Changement statut tâche enregistré dans historique admin')
 
   const reportCreated = await request('POST', '/api/reports', {
     token: memberToken,

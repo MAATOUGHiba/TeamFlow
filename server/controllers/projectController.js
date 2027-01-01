@@ -41,6 +41,43 @@ export async function getProject(req, res) {
   }
 }
 
+export async function updateProjectStatus(req, res) {
+  try {
+    const allowedStatuses = ['planning', 'in_progress', 'completed']
+    if (!allowedStatuses.includes(req.body.status)) {
+      return res.status(400).json({ message: 'Statut de projet invalide' })
+    }
+
+    const project = await Project.findById(req.params.id)
+    if (!project) return res.status(404).json({ message: 'Projet introuvable' })
+
+    const isMember = project.members.some((memberId) => memberId.equals(req.user._id))
+    if (req.user.role !== 'admin' && !isMember) {
+      return res.status(403).json({ message: 'Ce projet ne vous est pas accessible' })
+    }
+
+    const previousStatus = project.status || 'planning'
+    if (previousStatus !== req.body.status) {
+      project.status = req.body.status
+      project.history.push({
+        entityType: 'project',
+        entityId: project._id,
+        entityName: project.title,
+        fromStatus: previousStatus,
+        toStatus: req.body.status,
+        actor: req.user._id,
+      })
+      await project.save()
+    }
+
+    await project.populate('members', 'name email role')
+    await project.populate('createdBy', 'name email')
+    return res.status(200).json(project)
+  } catch (error) {
+    return handleControllerError(res, error)
+  }
+}
+
 export async function createProject(req, res) {
   try {
     const { title, description, deadline, members = [] } = req.body
