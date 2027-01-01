@@ -14,11 +14,26 @@ export async function register(req, res) {
   try {
     const { name, email, password } = req.body
 
-    if (!name || !email || !password) {
+    if (
+      typeof name !== 'string' ||
+      typeof email !== 'string' ||
+      typeof password !== 'string' ||
+      !name.trim() ||
+      !email.trim() ||
+      !password
+    ) {
       return res.status(400).json({ message: 'Nom, email et mot de passe sont obligatoires' })
     }
 
     const normalizedEmail = email.toLowerCase().trim()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ message: 'Format d’adresse email invalide' })
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'Le mot de passe doit contenir au moins 6 caractères' })
+    }
+
     const existingUser = await User.findOne({ email: normalizedEmail })
 
     if (existingUser) {

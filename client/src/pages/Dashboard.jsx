@@ -33,11 +33,13 @@ function Dashboard() {
   if (loading) return <p className="loading-state">Chargement du tableau de bord…</p>
 
   const doneTasks = data.tasks.filter((task) => task.status === 'done').length
+  const pendingTasks = data.tasks.filter((task) => task.status === 'todo').length
   const activeProjects = data.projects.filter((project) => project.status === 'in_progress').length
   const lateTasks = data.tasks.filter((task) => task.status !== 'done' && new Date(task.dueDate) < new Date()).length
   const stats = [
     { label: 'Projets', value: data.projects.length, note: `${activeProjects} en cours`, tone: 'violet' },
     { label: 'Mes tâches', value: data.tasks.length, note: `${doneTasks} terminée(s)`, tone: 'blue' },
+    { label: 'À faire', value: pendingTasks, note: 'Tâches en attente', tone: 'green' },
     { label: 'À suivre', value: data.tasks.filter((task) => task.status === 'in_progress').length, note: 'Tâches en cours', tone: 'amber' },
     { label: 'En retard', value: lateTasks, note: 'À traiter en priorité', tone: 'rose' },
   ]
@@ -55,7 +57,7 @@ function Dashboard() {
       {error && <p className="message message-error">{error}</p>}
       <section className="welcome-banner">
         <div className="welcome-copy"><span className="welcome-kicker">TEAMFLOW · ESPACE DE PILOTAGE</span><h2>Le travail d’équipe, en mouvement.</h2><p>Une vue claire sur les priorités du jour et l’avancement de vos projets.</p><Link className="button welcome-button" to="/projects">Explorer mes projets <span aria-hidden="true">↗</span></Link></div>
-        <div className="welcome-orbit" aria-hidden="true"><span className="orbit-ring orbit-ring-one" /><span className="orbit-ring orbit-ring-two" /><span className="orbit-core">T</span><i className="orbit-dot orbit-dot-one" /><i className="orbit-dot orbit-dot-two" /><i className="orbit-dot orbit-dot-three" /></div>
+        <div className="welcome-orbit" aria-hidden="true"><span className="orbit-ring orbit-ring-one" /><span className="orbit-ring orbit-ring-two" /><span className="orbit-core"><img src="/teamflow-mark.svg" alt="" /></span><i className="orbit-dot orbit-dot-one" /><i className="orbit-dot orbit-dot-two" /><i className="orbit-dot orbit-dot-three" /></div>
         <div className="welcome-side-note"><span>ESPACE ACTIF</span><strong>{isAdmin ? 'Administration' : 'Collaboration'}</strong><small>{data.projects.length} projet(s) accessible(s)</small></div>
       </section>
       <section className="stats-grid">
@@ -68,8 +70,7 @@ function Dashboard() {
       <section className="dashboard-grid">
         <article className="panel"><div className="panel-heading"><div><p className="eyebrow">VUE D’ENSEMBLE</p><h2>Mes projets</h2></div><Link className="text-link" to="/projects">Tous les projets <span aria-hidden="true">↗</span></Link></div>
           {data.projects.length === 0 ? <p className="empty-state">Aucun projet pour le moment.</p> : data.projects.map((project) => {
-            const projectTasks = data.tasks.filter((task) => task.project?._id === project._id)
-            const progress = projectTasks.length ? Math.round(projectTasks.filter((task) => task.status === 'done').length / projectTasks.length * 100) : 0
+            const progress = project.progress ?? 0
             return <Link className="project-row" key={project._id} to={`/projects/${project._id}`}><div className="project-row-icon">{project.title.charAt(0).toUpperCase()}</div><div className="project-row-main"><strong>{project.title}</strong><span>{statusLabels[project.status] || 'Planification'} · Échéance {new Date(project.deadline).toLocaleDateString()}</span><div className="progress-track"><div className="progress-value" style={{ width: `${progress}%` }} /></div></div><b>{progress}%</b></Link>
           })}
         </article>

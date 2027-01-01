@@ -17,7 +17,9 @@ function Layout() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <NavLink to="/dashboard" className="brand"><span className="brand-mark">T</span><span>TeamFlow</span></NavLink>
+        <NavLink to="/dashboard" className="brand" aria-label="TeamFlow, tableau de bord">
+          <img className="brand-logo" src="/teamflow-logo-light.svg" alt="TeamFlow" />
+        </NavLink>
         <div className="sidebar-label">ESPACE DE TRAVAIL</div>
         <nav className="main-nav">
           <NavLink to="/dashboard">Vue d’ensemble</NavLink>

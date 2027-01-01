@@ -36,7 +36,9 @@ function Login() {
   return (
     <main className="auth-page auth-login-page">
       <section className="auth-story">
-        <Link className="brand auth-story-brand" to="/login"><span className="brand-mark">T</span><span>TeamFlow</span></Link>
+        <Link className="brand auth-story-brand" to="/login" aria-label="TeamFlow, accueil">
+          <img className="brand-logo" src="/teamflow-logo-light.svg" alt="TeamFlow" />
+        </Link>
         <div className="auth-story-copy">
           <span className="auth-story-kicker"><i /> ORGANISER · COLLABORER · AVANCER</span>
           <h1>Les bonnes idées<br /><em>vont plus loin</em><br />ensemble.</h1>
@@ -46,14 +48,18 @@ function Login() {
           <div className="auth-visual-grid" />
           <div className="auth-visual-orbit auth-visual-orbit-outer" />
           <div className="auth-visual-orbit auth-visual-orbit-inner" />
-          <div className="auth-visual-core">T</div>
+          <div className="auth-visual-core"><img src="/teamflow-mark.svg" alt="" /></div>
           <span className="auth-visual-node auth-node-one">P</span><span className="auth-visual-node auth-node-two">✓</span><span className="auth-visual-node auth-node-three">+</span>
           <span className="auth-visual-caption">VOTRE ESPACE, EN MOUVEMENT</span>
         </div>
         <div className="auth-story-footer"><span>Une équipe alignée.</span><span>Un projet qui avance.</span></div>
       </section>
       <section className="auth-form-side">
-        <div className="auth-mobile-brand"><Link className="brand auth-brand" to="/login"><span className="brand-mark">T</span><span>TeamFlow</span></Link></div>
+        <div className="auth-mobile-brand">
+          <Link className="brand auth-brand" to="/login" aria-label="TeamFlow, accueil">
+            <img className="brand-logo" src="/teamflow-logo.svg" alt="TeamFlow" />
+          </Link>
+        </div>
         <div className="auth-card login-card">
           <div className="login-card-heading"><p className="eyebrow">HEUREUX DE TE RETROUVER</p><h2>Reprenons le fil.</h2><p className="page-description">Connecte-toi pour retrouver ton équipe et faire avancer tes projets.</p></div>
           <form className="form-stack login-form" onSubmit={handleSubmit}>

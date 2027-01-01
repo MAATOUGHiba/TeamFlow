@@ -75,6 +75,7 @@ let memberId
 let outsiderId
 let projectId
 let taskId
+let secondTaskId
 let reportId
 let removableTaskId
 let removableReportId
@@ -100,6 +101,16 @@ try {
   await waitForServer()
   const health = await request('GET', '/api/health', { expected: 200 })
   check(health.data.database === 'connected', 'Health et connexion DB de test')
+
+  const shortPassword = await request('POST', '/api/auth/register', {
+    expected: 400,
+    body: { name: 'Mot de passe court', email: `short-${suffix}@example.test`, password: '12345' },
+  })
+  const invalidEmail = await request('POST', '/api/auth/register', {
+    expected: 400,
+    body: { name: 'Email invalide', email: 'adresse-invalide', password: testPassword },
+  })
+  check(shortPassword.status === 400 && invalidEmail.status === 400, 'Validation API du mot de passe et de l’email')
 
   const registration = await request('POST', '/api/auth/register', {
     expected: 201,
@@ -258,6 +269,39 @@ try {
   })
   check(taskInvalidAssignee.status === 400 && taskRead.status === 200 && taskList.data.length === 1 && taskUpdate.data.priority === 'high' && statusUpdate.data.status === 'in_progress' && taskAdminDenied.status === 403, 'CRUD tâches, permissions et statut')
 
+  await request('POST', `/api/projects/${projectId}/members`, {
+    token: adminToken,
+    expected: 200,
+    body: { userId: outsiderId },
+  })
+  const secondTask = await request('POST', '/api/tasks', {
+    token: adminToken,
+    expected: 201,
+    body: {
+      title: 'Tâche terminée pour un autre membre',
+      description: 'Vérifie le calcul global de progression du projet',
+      project: projectId,
+      assignedTo: outsiderId,
+      status: 'done',
+      dueDate: '2030-01-01',
+    },
+  })
+  secondTaskId = secondTask.data._id
+  const memberProjects = await request('GET', '/api/projects', { token: memberToken, expected: 200 })
+  const memberTasksAfterOtherAssignment = await request('GET', '/api/tasks', { token: memberToken, expected: 200 })
+  const memberProject = memberProjects.data.find((project) => project._id === projectId)
+  check(memberProject?.taskCount === 2 && memberProject.completedTaskCount === 1 && memberProject.progress === 50 && memberTasksAfterOtherAssignment.data.length === 1, 'Progression projet calculée avec les tâches de toute l’équipe')
+
+  const outsiderRemoved = await request('DELETE', `/api/projects/${projectId}/members/${outsiderId}`, {
+    token: adminToken,
+    expected: 200,
+  })
+  const outsiderProjectAfterRemoval = await request('GET', `/api/projects/${projectId}`, {
+    token: outsiderToken,
+    expected: 403,
+  })
+  check(outsiderRemoved.status === 200 && outsiderProjectAfterRemoval.status === 403, 'Retrait du membre et révocation de l’accès projet')
+
   const taskHistory = await request('GET', '/api/history', { token: adminToken, expected: 200 })
   check(taskHistory.data.some((entry) => entry.entityType === 'task' && entry.entityId === taskId && entry.fromStatus === 'todo' && entry.toStatus === 'in_progress' && entry.actor?._id === memberId), 'Changement statut tâche enregistré dans historique admin')
 
@@ -314,8 +358,9 @@ try {
 
   const projectDelete = await request('DELETE', `/api/projects/${projectId}`, { token: adminToken, expected: 200 })
   const taskAfterProjectDelete = await request('GET', `/api/tasks/${taskId}`, { token: adminToken, expected: 404 })
+  const secondTaskAfterProjectDelete = await request('GET', `/api/tasks/${secondTaskId}`, { token: adminToken, expected: 404 })
   const reportAfterProjectDelete = await request('GET', `/api/reports/${reportId}`, { token: adminToken, expected: 404 })
-  check(projectDelete.status === 200 && taskAfterProjectDelete.status === 404 && reportAfterProjectDelete.status === 404, 'Suppression projet en cascade')
+  check(projectDelete.status === 200 && taskAfterProjectDelete.status === 404 && secondTaskAfterProjectDelete.status === 404 && reportAfterProjectDelete.status === 404, 'Suppression projet en cascade')
 
   const memberDelete = await request('DELETE', `/api/users/${memberId}`, { token: adminToken, expected: 200 })
   const outsiderDelete = await request('DELETE', `/api/users/${outsiderId}`, { token: adminToken, expected: 200 })

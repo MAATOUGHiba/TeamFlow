@@ -13,10 +13,12 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Format d’adresse email invalide'],
     },
     password: {
       type: String,
       required: true,
+      minlength: [6, 'Le mot de passe doit contenir au moins 6 caractères'],
       select: false,
     },
     role: {

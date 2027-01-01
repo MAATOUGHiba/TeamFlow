@@ -17,7 +17,34 @@ export async function getProjects(req, res) {
       .populate('members', 'name email role')
       .populate('createdBy', 'name email')
       .sort({ createdAt: -1 })
-    return res.status(200).json(projects)
+
+    const projectIds = projects.map((project) => project._id)
+    const tasks = projectIds.length
+      ? await Task.find({ project: { $in: projectIds } }).select('project status')
+      : []
+    const taskCounts = new Map()
+
+    for (const task of tasks) {
+      const projectId = task.project.toString()
+      const counts = taskCounts.get(projectId) || { total: 0, completed: 0 }
+      counts.total += 1
+      if (task.status === 'done') counts.completed += 1
+      taskCounts.set(projectId, counts)
+    }
+
+    const projectsWithProgress = projects.map((project) => {
+      const counts = taskCounts.get(project._id.toString()) || { total: 0, completed: 0 }
+      const progress = counts.total ? Math.round((counts.completed / counts.total) * 100) : 0
+
+      return {
+        ...project.toObject(),
+        taskCount: counts.total,
+        completedTaskCount: counts.completed,
+        progress,
+      }
+    })
+
+    return res.status(200).json(projectsWithProgress)
   } catch (error) {
     return handleControllerError(res, error)
   }
